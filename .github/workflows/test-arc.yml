@@ -1,0 +1,47 @@
+name : Test ARC runners
+on:
+  workflow_dispatch:
+
+jobs:
+  prep_env:
+    uses: $/.github/workflows/prep-env.yml
+
+  unit:
+    needs: [prep_env]
+    name: Unit Tests
+    runs-on: 
+      group: aws-arc
+      labels: aws-arc-runner-lapis-dev
+    container:
+      image: ubuntu:latest
+
+    steps:
+    ## Only necessary if runing on arc-runner
+    - name: install git
+      run: |
+        apt-get update
+        apt-get install -y git libsqlite3-dev
+
+    - uses: actions/checkout@v7
+
+    - uses: $/.github/actions/setup-python
+      with:
+        python-version: "3.14"
+
+    - name: Install project dependencies
+      shell: bash
+      env:
+        SETUPTOOLS_SCM_PRETEND_VERSION_FOR_DUMMY_APP: ${{ needs.prep_env.outputs.app_version }}
+      run: |
+        pip install --root-user-action=ignore -e . --group test
+
+    - name: Unit test with coverage
+      env:
+        RP_API_KEY: ${{ secrets.REPORTPORTAL_API_KEY }}
+        PYTHON_VERSION: ${{ matrix.python-version }}
+        AGENT_NO_ANALYTICS: True
+      run: |
+        pytest \
+          --log-cli-level DEBUG \
+          --cov=dummy_app --cov-report=xml \
+          tests/unit/
